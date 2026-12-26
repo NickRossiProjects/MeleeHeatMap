@@ -1,7 +1,7 @@
 # Bubble Theory SLP Analyzer
 
-Reads your saved Slippi replays and writes one report about how you play. It also gives the
-[Bubble Theory](../README.md) overlay your spacing habits. It only reads replays, and everything stays on your computer.
+Reads your saved Slippi replays and gives the [Bubble Theory](../README.md) overlay what it shows about a player. It only
+reads replays, and everything stays on your computer.
 
 ## Get started
 
@@ -9,24 +9,18 @@ Reads your saved Slippi replays and writes one report about how you play. It als
    [Releases page](https://github.com/NickRossiProjects/Bubble-Theory-SSBM/releases), unzip it and open the program inside.
 2. Choose your replay folder and the player, then press **Analyze**. The first run can take a few minutes with thousands
    of games. Later runs only read new ones.
-3. The report opens in your browser. Restart the overlay to use the new results there.
+3. Restart the overlay, and choose what to see under **Player Bubble**.
 
-## What the report tells you
+## What it saves
 
-| Section | What you learn |
+| In the overlay | What it is |
 |---|---|
-| What stands out | the clearest findings, in a few sentences |
-| Where your attacks work | the distances where attacking pays off, and your best moves there |
-| Play style | how often you wall, run in, stay close, bait or punish a miss, and how each goes |
-| Decisions by spacing | the distance where you start to commit, for each matchup too, and what you respond to |
-| When you decide | how long you move around before you pick something |
-| Reaction window | an estimate of your reaction time |
-| Move spacing | how far your moves miss by |
-| Execution | your L-cancels, wavedashes and other inputs |
-| Decision points | what you usually do after common situations |
+| Spacing Habits | the distances where you start to commit, and what you respond to |
+| Where Attacks Pay Off | how your attacks from each distance have gone |
+| Play Style | how often you wall, run in, stay close, bait or punish a miss |
 
-The report covers one character: the one you played most, unless you choose another. Spacing habits are saved for every
-character with enough decisions. **A matchup gets its own numbers from 10 games.**
+Each is saved for every character with enough games. Spacing habits and attack results are also saved for each matchup
+with **10 or more games**.
 
 Left out: doubles, CPU games, offline games without a connect code, games under 20 seconds, and replays from before
 Slippi 3.8.
@@ -48,8 +42,6 @@ same color without a tag is mixed in, so check that it is one person.
 With Python 3.12 installed, double-click `run.bat`. It finds your Slippi folder and connect code by itself.
 
     .\run.bat --since 2026-10-01
-    .\run.bat --vs falco
-    .\run.bat --character jigglypuff
     .\run.bat --code ABCD#123
     .\run.bat "D:\Tournament replays" --look "fox green"
 
@@ -58,27 +50,12 @@ With Python 3.12 installed, double-click `run.bat`. It finds your Slippi folder 
 | folder | where the replays are, subfolders included | your Slippi folder |
 | `--code` | connect code | the one in most recent games |
 | `--look` | a character and costume color instead of a code | |
-| `--character` | the character to report on | the one played most |
-| `--vs` | only games against this character | all |
 | `--since`, `--until` | date range, YYYY-MM-DD | all |
-| `--out` | where to write the report | `report.html` here |
-| `--no-open` | do not open the report when done | opens |
-
-A run with `--vs` does not save anything for the overlay.
 
 </details>
 
 <details>
 <summary><b>How each part works</b></summary>
-
-**Reaction estimate**
-
-A replay cannot show whether one response was a reaction or a guess. Across many games it can:
-when opponents tech or roll left rather than right, your stick should differ too, but only after
-you have seen it. The tool measures, frame by frame, how strongly your stick follows their
-direction, allowing for both positions and how you were already moving. "Typical" is where that
-reaches half its height, "quickest" is where the climb begins. Ranges come from resampling whole
-games 400 times. `test_analyzer.py` checks this on simulated players with known reaction times.
 
 **Spacing habits**
 
@@ -91,12 +68,11 @@ games 400 times. `test_analyzer.py` checks this on simulated players with known 
   remove whatever was already different. Whole games are resampled 600 times, and only changes well
   beyond chance are named. "No clear response" can simply mean too few examples.
 
-**Where your attacks work**
+**Where attacks pay off**
 
-Every attack you start in neutral either hits, or misses or gets shielded and may then get you hit or grabbed. The two
-limits are the distances where hits stop being 10 points more common than punishes, and where they stop being more common
-at all. A distance is shown only if it turns up in at least 9 of 10 resamplings of your games. Moves are ranked by hits minus
-punishes at that distance, with small samples pulled towards your average.
+Every attack you start in neutral either hits, or misses or gets shielded and may then get you hit or grabbed. Each step
+of 5 units is judged by its own attacks, with the steps beside it counting for half. It gets a color only if resampling
+your games 300 times leaves little doubt which side is ahead, and no color at all with too few attacks.
 
 **Play style**
 
@@ -106,24 +82,13 @@ move more than 10 units towards them from 5 frames before it starts to 10 after,
 *walling* if you were farther away or backing off. These limits are choices (`events.py`), so trust the mix more than any
 single attack.
 
-**When you decide**
-
-While you are free on the ground in neutral, each frame carries some chance that you stop moving
-around and pick something: attack, jump, grab, shield or dodge. That chance is fitted as distance x what
-the opponent is doing x whether the gap is closing, then given as the number of frames by which you
-have picked half of the time. In games held back from the fit, distance explained most of it, and the
-other two gave a small but consistent improvement.
-
 </details>
 
 <details>
 <summary><b>Known limits</b></summary>
 
-- The opponent's body is a simple upright shape, so "missed by" can be off by a few units.
-- "Missed" counts only moves that came within 10 units. That line is a choice (`AIMED` in `events.py`).
 - Projectiles are not counted, neither as hits nor as punishes.
-- Fox and Falco get the shine chart. Characters whose specials lack hitbox data miss those moves.
-- Reaction times include controller, display and online delay.
+- Characters whose specials lack hitbox data miss those moves.
 
 </details>
 
@@ -132,7 +97,6 @@ other two gave a small but consistent improvement.
 
 Everything is in `.bubble-theory` in your user folder:
 
-- `reports`: reports from the standalone program
 - `ranges.json` and `players`: the results the overlay uses
 - `analyzer\cache`: results for each replay, safe to delete
 

@@ -2,6 +2,8 @@
 
 Versions are v33 (the heatmap this is based on, from the `v33` branch) followed by the revision number.
 
+- **v33.79** Where Attacks Pay Off: a new Player Bubble that shows how your attacks from each distance have gone, for each
+  matchup too. Run SLP Analyzer 1.17 once for it.
 - **v33.67** Keep the Full DI Range Too leaves everywhere DI could have taken them on screen with a true combo, for each
   move. Choosing a preset no longer changes the size of the settings window, or where you had scrolled to.
 - **v33.66** Follow-ups and the heatmap count all the lag of the move you are in. Hitlag comes before the endlag, not

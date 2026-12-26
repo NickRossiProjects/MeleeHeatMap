@@ -1293,7 +1293,7 @@ def test_menu_choices_are_capitalized_and_still_set_the_option():
     for name, choices in (("contrast", ("normal", "high", "bands", "border")), ("region", ("all", "overlap", "exclusion")),
                           ("show", ("fill", "outline", "both")),
                           ("cover", ("game", "window", "screen")), ("display", ("heatmap", "bubble", "both")),
-                          ("bubble", ("habits", "style", "time")),):
+                          ("bubble", ("habits", "payoff", "style", "time")),):
         box = find(name)
         assert all(word[0].isupper() or word == "or" for i in range(box.count()) for word in box.itemText(i).split())
         seen = []

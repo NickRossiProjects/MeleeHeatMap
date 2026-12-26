@@ -1,4 +1,4 @@
-"""Slippi replay report. Run with --help for the options."""
+"""Reads Slippi replays and saves what the overlay shows of a player. Run with --help for the options."""
 import argparse
 import gzip
 import hashlib
@@ -8,7 +8,6 @@ import re
 import shutil
 import sys
 import time
-import webbrowser
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
@@ -18,7 +17,7 @@ import peppi_py
 
 from events import extract
 from ranges import VERSION, save
-from replay import DATA, LOOK, char_name, clean_code
+from replay import LOOK, char_name, clean_code
 
 HERE = Path(__file__).resolve().parent
 DATA_DIR = Path.home() / ".bubble-theory"          # profiles, shared with the overlay
@@ -86,18 +85,14 @@ def one(job):
 
 
 def parser():
-    ap = argparse.ArgumentParser(description="Spacing, execution and reaction report from Slippi replays")
+    ap = argparse.ArgumentParser(description="Saves your spacing habits, attack results and play style for the Bubble Theory overlay")
     ap.add_argument("--version", action="version", version=f"Bubble Theory SLP Analyzer {VERSION}")
     ap.add_argument("folder", nargs="?", help="replay folder, subfolders included (default: your Slippi folder)")
     ap.add_argument("--code", help="connect code, e.g. ABCD#123 (default: whoever is in most games)")
     ap.add_argument("--look", help='pick a player by character and colour instead, e.g. "fox green", for '
                                    'recordings without connect codes. Add a name tag as "fox green [ABCD]"')
-    ap.add_argument("--character", help="your character (default: the one you played most)")
-    ap.add_argument("--vs", help="only games against this character")
     ap.add_argument("--since", help="only games from this date on, YYYY-MM-DD")
     ap.add_argument("--until", help="only games up to this date, YYYY-MM-DD")
-    ap.add_argument("--out", help="where to write the report (default: here, named after the player if not you)")
-    ap.add_argument("--no-open", action="store_true", help="do not open the report when done")
     return ap
 
 
@@ -105,14 +100,11 @@ def main():
     def progress(done, total, left):
         print(f"\r  {done:,} of {total:,}, about {left / 60:.0f} min left   ", end="" if done < total else "\n", flush=True)
 
-    args = parser().parse_args()
-    out = analyse(args, print, progress)
-    if not args.no_open:
-        webbrowser.open(out.as_uri())
+    analyse(parser().parse_args(), print, progress)
 
 
-def analyse(args, say, progress, cancelled=lambda: False, reports=HERE):
-    """Read the replays, write the report and save the overlay's data. Returns the report's path.
+def analyse(args, say, progress, cancelled=lambda: False):
+    """Read the replays and save the overlay's data. Returns the path of the file.
 
     say(sentence) and progress(done, total, seconds left) tell the user what is happening. Raises SystemExit
     with a sentence if it cannot be done, or once cancelled() is true.
@@ -157,37 +149,14 @@ def analyse(args, say, progress, cancelled=lambda: False, reports=HERE):
         say("Left out: " + ", ".join(f"{n:,} {why}" for why, n in skipped.most_common()))
     games = [r for r in results if "skip" not in r]
 
-    def character(text):
-        want = re.sub(r"[^a-z]", "", text.lower())
-        names = {c: re.sub(r"[^a-z]", "", char_name(c).lower()) for c in DATA}
-        match = [c for c, n in names.items() if n == want] or [c for c, n in names.items() if want and want in n]
-        if not match:
-            sys.exit(f"Unknown character: {text}")
-        return match[0]
-
-    if args.vs:
-        vs = character(args.vs)
-        games = [g for g in games if g["opp"] == vs]
     if not games:
-        sys.exit("No usable singles games matched.")
-    counts = Counter(g["char"] for g in games)
-    char = character(args.character) if args.character else counts.most_common(1)[0][0]
-    mine = [g for g in games if g["char"] == char]
-    if not mine:
-        sys.exit(f"No singles games as {char_name(char)}.")
-    say(f"{len(games):,} singles games; reporting on {len(mine):,} as {char_name(char)}")
-    from report import build
-    out = Path(args.out or reports / ("report.html" if mine_too else f"report-{safe}.html")).resolve()
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(mine, games, name, char, char_name(character(args.vs)) if args.vs else None,
-                         None if mine_too else name),
-                   encoding="utf-8")
-    say(f"Report: {out}")
-    if not args.vs:
-        kept = DATA_DIR / ("ranges.json" if mine_too else f"players/{safe}.json")
-        chars = save(games, kept, name)
-        say(f"Saved for the overlay: spacing habits and play style for {', '.join(map(char_name, chars)) or 'no character yet'}")
-    return out
+        sys.exit("No usable singles games found.")
+    say(f"{len(games):,} singles games")
+    kept = DATA_DIR / ("ranges.json" if mine_too else f"players/{safe}.json")
+    chars = save(games, kept, name)
+    say(f"Saved for the overlay: {', '.join(map(char_name, chars)) or 'not enough games with any character yet'}")
+    say("Restart the overlay to use it.")
+    return kept
 
 
 if __name__ == "__main__":

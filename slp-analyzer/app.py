@@ -12,10 +12,9 @@ from PySide6 import QtCore, QtGui, QtWidgets
 
 import analyze
 from ranges import VERSION
-from replay import DATA, char_name
+from replay import DATA
 
 TITLE = "Bubble Theory SLP Analyzer"
-REPORTS = analyze.DATA_DIR / "reports"
 LOG = analyze.DATA_DIR / "analyzer-error.log"
 DATE = re.compile(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 
@@ -23,7 +22,7 @@ DATE = re.compile(r"20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])")
 class Work(QtCore.QThread):
     """The analysis, off the window's own thread."""
     said, moved = QtCore.Signal(str), QtCore.Signal(int, int, float)
-    done, failed = QtCore.Signal(str), QtCore.Signal(str)
+    done, failed = QtCore.Signal(), QtCore.Signal(str)
 
     def __init__(self, args):
         super().__init__()
@@ -31,7 +30,7 @@ class Work(QtCore.QThread):
 
     def run(self):
         try:
-            out = analyze.analyse(self.args, self.said.emit, self.moved.emit, lambda: self.stopping, REPORTS)
+            analyze.analyse(self.args, self.said.emit, self.moved.emit, lambda: self.stopping)
         except SystemExit as e:
             self.failed.emit(str(e))
         except Exception as e:
@@ -43,13 +42,13 @@ class Work(QtCore.QThread):
                 pass
             self.failed.emit(f"Something went wrong: {type(e).__name__}: {e}\nDetails: {LOG}")
         else:
-            self.done.emit(str(out))
+            self.done.emit()
 
 
 class Window(QtWidgets.QWidget):
     def __init__(self):
         super().__init__()
-        self.work = self.report = None
+        self.work = None
         self.setWindowTitle(f"{TITLE} {VERSION}")
         column = QtWidgets.QVBoxLayout(self)
         column.setContentsMargins(16, 16, 16, 16)
@@ -75,13 +74,6 @@ class Window(QtWidgets.QWidget):
         rows.addRow("Player", self.who)
         rows.addRow("", self.name)
 
-        self.character, self.vs = QtWidgets.QComboBox(), QtWidgets.QComboBox()
-        for box, first in ((self.character, "Most Played"), (self.vs, "Any")):
-            box.addItem(first, None)
-            for name in sorted(char_name(c) for c in DATA):
-                box.addItem(name, name)
-        rows.addRow("Character", self.character)
-        rows.addRow("Against", self.vs)
         self.since, self.until = QtWidgets.QLineEdit(), QtWidgets.QLineEdit()
         for box in (self.since, self.until):
             box.setPlaceholderText("Any date, or YYYY-MM-DD")
@@ -98,16 +90,10 @@ class Window(QtWidgets.QWidget):
         column.addWidget(self.bar)
         column.addWidget(self.log)
 
-        self.go, self.open, self.show_folder = (QtWidgets.QPushButton(t) for t in
-                                                ("Analyze", "Open Report", "Open Report Folder"))
+        self.go = QtWidgets.QPushButton("Analyze")
         self.go.setDefault(True)
         self.go.clicked.connect(self.start_or_stop)
-        self.open.setEnabled(False)
-        self.open.clicked.connect(self.open_report)
-        self.show_folder.clicked.connect(self.open_folder)
         buttons = QtWidgets.QHBoxLayout()
-        buttons.addWidget(self.open)
-        buttons.addWidget(self.show_folder)
         buttons.addStretch()
         buttons.addWidget(self.go)
         column.addLayout(buttons)
@@ -136,10 +122,9 @@ class Window(QtWidgets.QWidget):
             return "Type the connect code." if kind == "code" else "Type the character and color, such as fox green."
         if any(d and not DATE.fullmatch(d) for d in (since, until)):
             return "Dates need to look like 2026-12-24."
-        args = analyze.parser().parse_args(["--no-open"])
+        args = analyze.parser().parse_args([])
         args.folder = self.folder.text().strip()
         args.code, args.look = name if kind == "code" else None, name if kind == "look" else None
-        args.character, args.vs = self.character.currentData(), self.vs.currentData()
         args.since, args.until = since or None, until or None
         return args
 
@@ -158,7 +143,7 @@ class Window(QtWidgets.QWidget):
         self.work = Work(args)
         self.work.said.connect(self.log.appendPlainText)
         self.work.moved.connect(self.progress)
-        self.work.done.connect(self.finished)
+        self.work.done.connect(self.end)
         self.work.failed.connect(self.stopped)
         self.work.start()
 
@@ -173,29 +158,16 @@ class Window(QtWidgets.QWidget):
     def progress(self, done, total, left):
         self.bar.setRange(0, total)
         self.bar.setValue(done)
-        self.bar.setFormat(f"%v of %m, about {max(left / 60, 1):.0f} min left" if done < total else "Writing the report")
+        self.bar.setFormat(f"%v of %m, about {max(left / 60, 1):.0f} min left" if done < total else "Saving")
 
     def end(self):
         self.work.wait()
         self.work = None
         self.busy(False)
 
-    def finished(self, out):
-        self.end()
-        self.report = Path(out)
-        self.open.setEnabled(True)
-        self.open_report()
-
     def stopped(self, why):
         self.end()
         self.log.appendPlainText(why)
-
-    def open_report(self):
-        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(self.report)))
-
-    def open_folder(self):
-        REPORTS.mkdir(parents=True, exist_ok=True)
-        QtGui.QDesktopServices.openUrl(QtCore.QUrl.fromLocalFile(str(REPORTS)))
 
     def closeEvent(self, event):
         if self.work:
@@ -214,10 +186,8 @@ def self_test(out):
         with ProcessPoolExecutor(2) as pool:
             result, = pool.map(analyze.one, [(str(damaged), "ABCD#123", folder)])
     sources = all((analyze.HERE / f).is_file() for f in ("events.py", "replay.py", "data.json"))
-    parts = {"window": window.character.count() > 20, "replay reader": result.get("skip") == "unreadable",
-             "worker processes": True, "data": sources}
-    from report import build
-    parts["report"] = callable(build)
+    parts = {"window": window.who.count() == 3, "replay reader": result.get("skip") == "unreadable",
+             "worker processes": True, "data": sources and len(DATA) > 20}
     Path(out).write_text(f"{TITLE} {VERSION}: " + ", ".join(f"{k} {'ok' if v else 'FAILED'}"
                                                            for k, v in parts.items()) + "\n", encoding="utf-8")
     return all(parts.values())

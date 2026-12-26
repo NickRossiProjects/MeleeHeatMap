@@ -6,7 +6,7 @@ import bubble
 import moves
 import reach
 
-VERSION = "33.67"                     # see CHANGELOG.md
+VERSION = "33.79"                     # see CHANGELOG.md
 
 # The earliest frames in --contrast high when several characters are on screen.
 EARLY_COLOURS = {1: (255, 70, 200), 2: (40, 225, 240), 3: (255, 125, 20), 4: (190, 245, 50)}
@@ -59,7 +59,7 @@ def add_arguments(ap):
                     help="whose data shapes the second bubble (default: the other player measured)")
     ap.add_argument("--react", type=int, default=bubble.TYPICAL, help="a typical reaction in frames (default 20)")
     ap.add_argument("--react-first", type=int, default=bubble.QUICK, help="a quick reaction in frames (default 15)")
-    ap.add_argument("--bubble", choices=("habits", "style", "time"), default="habits",
+    ap.add_argument("--bubble", choices=("habits", "payoff", "style", "time"), default="habits",
                     help="what it shows: your spacing habits, how you bring your attacks, or the distance needed to react")
     ap.add_argument("--no-radius", dest="radius", action="store_false", help="do not write the radius on the bubble's rings")
     ap.add_argument("--no-matchups", dest="matchups", action="store_false",

@@ -1,5 +1,9 @@
 # Changelog
 
+- **1.18** No more report: it only reads your replays and saves what the overlay shows. The Character and Against choices,
+  which only changed the report, are gone with it.
+- **1.17** Saves how your attacks go from each distance for the overlay (v33.79 or later), for each matchup with 10 or
+  more games too.
 - **1.16** Spacing by matchup: with 10 or more games against a character, your commit line against them is worked out on its
   own. Shown in the report, and used by the overlay (v33.52 or later).
 - **1.15** "Reaction or read?" is gone, and reaction times are no longer saved for the overlay.

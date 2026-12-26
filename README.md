@@ -112,7 +112,7 @@ for 1 second, or as long as you set under **Keep For**.
 
 A bubble around your character. Choose what it is based on under **Shows**.
 
-*Spacing Habits* and *Play Style* come from your own replays. Run the
+*Spacing Habits*, *Where Attacks Pay Off* and *Play Style* come from your own replays. Run the
 [Bubble Theory SLP Analyzer](slp-analyzer/README.md) once to read them, then restart the overlay. *Reaction Time* works
 without it.
 
@@ -130,6 +130,19 @@ The text in the corner says what you usually do at that distance, and how you us
 all your games. The text says which you are seeing.
 
 These are your habits in neutral. They do not show your character's reach, or what you should do.
+
+### Where Attacks Pay Off
+
+How your own attacks in neutral have gone, by how far away the opponent was when you started them:
+
+- **Green:** they hit clearly more often than you were punished for them. The stronger the colour, the bigger the gap.
+- **Amber:** about even.
+- **Red:** you were punished clearly more often than you hit.
+- **Nothing:** too few attacks from there to tell.
+
+Each distance is judged by itself. The zone the opponent is in has an outline. With 10 or more games against a character
+the colours are from that matchup. It needs SLP Analyzer 1.17 or later. It shows how your attacks went, not what the
+right play is.
 
 ### Play Style
 

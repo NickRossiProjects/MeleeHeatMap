@@ -11,6 +11,12 @@ opponent starts something.
 style: no rings. How each attack was brought: walling, running in, up close, or punishing a miss, and the
 mix this game next to the usual one.
 
+payoff: how your own attacks from each distance have gone.
+    green    they clearly hit more often than you were punished
+    amber    about even
+    red      clearly the other way round
+    nothing  too few attacks from there to tell
+
 time: how close the nearest opponent can be before you cannot react, from typical reaction times and
 what they can do from their current state.
     red      they can land something before even a quick reaction
@@ -115,6 +121,32 @@ def against(habits, char):
         return habits, f"Rings: all matchups together (too few games against {name})"
     own = own[str(char.value)]
     return {**habits, **own}, f"Rings: against {name}, from {own['games']} games"
+
+
+def payoff_in(data, me, them, matchups=True):
+    """(how my attacks go from each distance, step, note), or None. them: the opponent's character, or None."""
+    found = data.get("payoff")
+    found = found.get(str(me.value)) if isinstance(found, dict) else None
+    if not isinstance(found, dict):
+        return None
+    own = found["versus"].get(str(them.value)) if matchups and them else None
+    if own:
+        return own["bands"], found["step"], f"Results: against {them.name}, from {own['games']} games"
+    few = f" (too few games against {them.name})" if matchups and them else ""
+    return found["bands"], found["step"], f"Results: all matchups together{few}"
+
+
+def zones(bands, step):
+    """[(level, from, to)]: steps next to each other that go alike as one, without those that cannot be told."""
+    out = []
+    for k, (level, *_) in enumerate(bands):
+        if level is None:
+            continue
+        if out and out[-1][0] == level and out[-1][2] == k * step:
+            out[-1] = level, out[-1][1], (k + 1) * step
+        else:
+            out.append((level, k * step, (k + 1) * step))
+    return out
 
 
 def ring(distance, me):

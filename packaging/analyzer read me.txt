@@ -1,11 +1,11 @@
 BUBBLE THEORY SLP ANALYZER
 
 Keep this folder together and open "Bubble Theory SLP Analyzer" inside it. Choose your replay folder and press
-Analyze. The report opens in your browser, and the overlay picks up your spacing habits and play style the
-next time it starts. Everything stays on your computer.
+Analyze. The overlay picks up your spacing habits, attack results and play style the next time it starts.
+Everything stays on your computer.
 
 The first time, Windows may say it "protected your PC", because the program is not signed. If you downloaded it
 from the project's own GitHub page, choose More info, then Run anyway.
 
-Reports and saved results are kept in the .bubble-theory folder in your user folder.
+Saved results are kept in the .bubble-theory folder in your user folder.
 Guide and source code: https://github.com/NickRossiProjects/Bubble-Theory-SSBM

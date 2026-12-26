@@ -1,5 +1,5 @@
 @echo off
-rem Sets up once, then builds the report. Options are passed through: run.bat --since 2026-10-01
+rem Sets up once, then reads the replays. Options are passed through: run.bat --since 2026-10-01
 setlocal
 set "VENV=%USERPROFILE%\.bubble-theory\analyzer\venv"
 if not exist "%VENV%\Scripts\python.exe" py -3.12 -m venv "%VENV%" || goto fail

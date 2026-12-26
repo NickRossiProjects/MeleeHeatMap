@@ -12,13 +12,10 @@ import app
 @pytest.fixture
 def window(monkeypatch, tmp_path):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
-    monkeypatch.setattr(app, "REPORTS", tmp_path / "reports")
     monkeypatch.setattr(app, "LOG", tmp_path / "error.log")
     qt = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     w = app.Window()
     w.folder.setText(str(tmp_path))
-    w.opened = []
-    monkeypatch.setattr(w, "open_report", lambda: w.opened.append(w.report))
 
     def wait():
         end = time.time() + 10
@@ -32,14 +29,13 @@ def window(monkeypatch, tmp_path):
 
 def test_options(window):
     args = window.options()
-    assert args.code is args.look is args.character is args.vs is args.since is None and args.no_open
+    assert args.code is args.look is args.since is None
     window.who.setCurrentIndex(1)
     assert window.options() == "Type the connect code."
     window.name.setText(" abcd#123 ")
-    window.vs.setCurrentIndex(window.vs.findText("Fox"))
     window.since.setText("2026-10-01")
     args = window.options()
-    assert (args.code, args.look, args.vs, args.since) == ("abcd#123", None, "Fox", "2026-10-01")
+    assert (args.code, args.look, args.since) == ("abcd#123", None, "2026-10-01")
     window.until.setText("yesterday")
     assert "2026-12-24" in window.options()
     window.until.clear()
@@ -47,17 +43,16 @@ def test_options(window):
     assert "folder" in window.options()
 
 
-def test_success_opens_the_report(window, monkeypatch, tmp_path):
-    def analyse(args, say, progress, cancelled, reports):
+def test_success(window, monkeypatch):
+    def analyse(args, say, progress, cancelled):
         say("Reading 2 replays")
         progress(2, 2, 0.0)
-        return reports / "report.html"
     monkeypatch.setattr(analyze, "analyse", analyse)
     window.start_or_stop()
     assert window.go.text() == "Stop" and not window.form.isEnabled()
     window.wait()
-    assert window.opened == [tmp_path / "reports" / "report.html"] and window.go.text() == "Analyze"
-    assert "Reading 2 replays" in window.log.toPlainText() and window.open.isEnabled()
+    assert window.go.text() == "Analyze" and window.form.isEnabled()
+    assert "Reading 2 replays" in window.log.toPlainText()
 
 
 def test_problems_are_shown(window, monkeypatch, tmp_path):
@@ -66,7 +61,7 @@ def test_problems_are_shown(window, monkeypatch, tmp_path):
     monkeypatch.setattr(analyze, "analyse", missing)
     window.start_or_stop()
     window.wait()
-    assert "No .slp files found" in window.log.toPlainText() and not window.opened
+    assert "No .slp files found" in window.log.toPlainText()
     monkeypatch.setattr(analyze, "analyse", lambda *_: 1 / 0)
     window.start_or_stop()
     window.wait()
@@ -74,7 +69,7 @@ def test_problems_are_shown(window, monkeypatch, tmp_path):
 
 
 def test_stop(window, monkeypatch):
-    def analyse(args, say, progress, cancelled, reports):
+    def analyse(args, say, progress, cancelled):
         while not cancelled():
             time.sleep(.005)
         raise SystemExit("Stopped.")

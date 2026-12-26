@@ -291,6 +291,48 @@ def test_without_any_habits_it_shows_reaction_time():
 
 
 
+PAYOFF = {"payoff": {str(FOX.value): {"step": 5, "games": 100, "bands": [[3, .5, .2, 90]] * 4 + [[0, .2, .2, 40]] + [
+    [-2, .1, .3, 40]] * 3 + [[None, 0, 0, 2]] * 2 + [[1, .3, .2, 30]] + [[None, 0, 0, 0]] * 7,
+    "versus": {str(FALCO.value): {"games": 12, "bands": [[-1, .1, .2, 30]] * 18}}}}}
+
+
+def test_zones_join_distances_that_go_alike():
+    bands, step, note = bubble.payoff_in(PAYOFF, FOX, FALCO, matchups=False)
+    assert bubble.zones(bands, step) == [(3, 0, 20), (0, 20, 25), (-2, 25, 40), (1, 50, 55)]       # a gap where it is unknown
+    assert note == "Results: all matchups together"
+    assert "from 12 games" in bubble.payoff_in(PAYOFF, FOX, FALCO)[2]
+    assert "too few games against MARTH" in bubble.payoff_in(PAYOFF, FOX, melee.Character.MARTH)[2]
+    assert bubble.payoff_in(PAYOFF, FALCO, FOX) is None and bubble.payoff_in({}, FOX, FALCO) is None
+
+
+def test_where_attacks_pay_off(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtCore, QtGui, QtWidgets
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    s = source(30, "--bubble", "payoff", "--alpha", "0", "--no-matchups", "--second", "2")
+    s.one.data = s.two.data = PAYOFF
+    w = overlay.make_widget(s, s.args)
+    w.resize(730, 600)
+    w.frame = s.next()
+    assert [(level, here) for level, _, _, here in s.one.zones] == [(3, False), (0, False), (-2, True), (1, False)]
+    assert s.one.notes[0] == "30 units: your attacks hit 10%, punished 30%" and not s.two.zones and not s.two.notes
+    img = QtGui.QImage(730, 600, QtGui.QImage.Format_ARGB32_Premultiplied)
+    img.fill(0)
+    w.render(img, QtCore.QPoint(), QtGui.QRegion(), QtWidgets.QWidget.RenderFlag(0))
+    cam = s.game.camera()
+    def at(units):
+        x, y = (overlay.project(cam, [(units, 8, 0)], 73 / 60) * (730, 600))[0]
+        c = QtGui.QColor.fromRgba(img.pixel(int(x), int(y)))
+        return c.alpha() and ("green" if c.green() > c.red() + 9 else "red" if c.red() > c.green() + 9 and c.green() < c.red() / 2 else "amber")
+    assert (at(10), at(22.5), at(32), at(45), at(52)) == ("green", "amber", "red", 0, "green") and app
+    s.args.matchups = True
+    s.next()
+    assert {level for level, *_ in s.one.zones} == {-1}
+    s.one.data = {}
+    s.next()
+    assert not s.one.zones and "run SLP Analyzer" in s.one.notes[0]
+
+
 def test_label_without_an_outer_ring():
     assert bubble.label("habits", 2) == "movement range"
     assert bubble.label("habits", 2, False) == "outside commit range"
@@ -308,10 +350,13 @@ def test_panel_shows_only_what_matters(monkeypatch):
     seen = lambda name: box.findChild(QtWidgets.QWidget, name).isVisible()
     pick = lambda name, k: box.findChild(QtWidgets.QComboBox, name).setCurrentIndex(k)
     assert seen("bubble_group") and not any(map(seen, ("heatmap_group", "counted_group", "react", "player2")))
-    pick("bubble", 1)                                            # play style
+    pick("bubble", 1)                                            # where attacks pay off
+    assert seen("matchups") and seen("player") and not seen("radius") and not seen("second_group")
+    pick("bubble", 2)                                            # play style
+    assert seen("second_group") and not seen("matchups")
     box.findChild(QtWidgets.QSpinBox, "second").setValue(2)
     assert seen("player") and seen("player2") and not seen("react") and not seen("counted_group")
-    pick("bubble", 2)                                            # reaction time: nobody's own data
+    pick("bubble", 3)                                            # reaction time: nobody's own data
     assert all(map(seen, ("counted_group", "react", "react_first", "second"))) and not seen("player") and not seen("player2")
     pick("display", 0)                                           # heatmap
     assert seen("heatmap_group") and seen("counted_group") and not seen("bubble_group")

@@ -354,6 +354,7 @@ class Bubble:
         self.me = None                          # where to put it
         self.flash = None                       # (words, colour) of the attack just labelled
         self.style = styles.Styles()
+        self.zones = []                         # how my attacks go: [(level, inner outline, outer outline, opponent in it)]
         self.mix = None                         # ({style: share this game}, attacks, {style: usual share}, name)
 
     def port(self):
@@ -371,14 +372,14 @@ class Bubble:
         now, a = time.monotonic(), self.args
         passed = 1 / 60 if self.eased is None else now - self.eased
         self.eased, self.bubble, self.notes, self.flash, self.mix = now, None, [], None, None
-        self.sizes = []
+        self.sizes, self.zones = [], []
         if self.wanted() != self.player:             # changed in the settings window
             self.load()
             self.style.reset()
         me = current.get((self.port(), 0))
         others = {k: p for k, p in current.items() if k[0] != self.port()}
         habits, borrowed = bubble.habits_for(self.habits, me.character.value) if me else (None, None)
-        self.kind = ("style" if a.bubble == "style" else "habits" if a.bubble == "habits" and habits else "time")
+        self.kind = (a.bubble if a.bubble in ("style", "payoff") else "habits" if a.bubble == "habits" and habits else "time")
         if a.display == "heatmap" or me is None or not (others or self.kind == "habits"):
             self.size, self.said, self.were = None, None, {}
             return
@@ -388,6 +389,9 @@ class Bubble:
             if borrowed is not None:
                 self.notes.append(f"No habits saved for {me.character.name} yet: using "
                                   f"{melee.Character(borrowed).name} habits")
+            return
+        if self.kind == "payoff":
+            self.follow_payoff(me, others[port])
             return
         if self.kind == "style":
             self.follow_style(me, others, now, count)
@@ -406,6 +410,26 @@ class Bubble:
         inside = [shape is not None and bubble.contains(shape, spot) for shape in (quick, typical)]
         self.bubble = quick, typical, inside.index(True) if any(inside) else 2
         self.sizes = [(i, *bubble.spot_on(r, me, spot)) for i, r in enumerate(self.size) if r.max() > bubble.GONE]
+
+    def follow_payoff(self, me, them):
+        """How my attacks from each distance have gone, as zones around me. For the first player only."""
+        if self.second:
+            return
+        found = bubble.payoff_in(self.data, me.character, them.character, self.args.matchups)
+        if found is None:
+            self.notes.append(f"No attack results saved for {me.character.name} yet: run SLP Analyzer 1.17 or later")
+            return
+        bands, step, which = found
+        away = float(np.hypot(them.position.x - me.position.x, them.position.y - me.position.y))
+        self.zones = [(level, bubble.ring(low, me) if low else None, bubble.ring(high, me), low <= away < high)
+                      for level, low, high in bubble.zones(bands, step)]
+        self.bubble = None, None, None
+        k = int(away // step)
+        level, hit, lost, n = bands[k] if k < len(bands) else (None, 0, 0, 0)
+        self.notes = [f"{away:.0f} units: " + ("too few attacks from here to tell" if level is None else
+                                               f"your attacks hit {hit:.0%}, punished {lost:.0%}"), which]
+        if level is not None and self.player != bubble.ME:
+            self.notes[0] = self.notes[0].replace("your", "their")
 
     def follow_style(self, me, others, now, count):
         """How I bring my attacks: a label on each, and this game's mix next to my usual one."""
@@ -913,6 +937,22 @@ def make_widget(source, args, pid=None):
             solid = common.ALPHA * args.bubble_opacity / 100
             painter.setOpacity(min(1.0, args.bubble_opacity / 100))       # the rings; the inside goes by `solid`
             for b in showing:
+                for level, inner, outer, here in b.zones:
+                    zone = QtGui.QPainterPath()                # odd-even, so the inside is left out
+                    for points in (inner, outer):
+                        if points is not None:
+                            flat = project(cam, [(px, py, 0) for px, py in points], camera_aspect) * (pw, ph) + (x, y)
+                            zone.addPolygon(QtGui.QPolygonF([QtCore.QPointF(*c) for c in flat]))
+                            zone.closeSubpath()
+                    tint = bubble.COLOURS[2 if level > 0 else 0 if level < 0 else 1]
+                    strength = solid * (.45, .4, .7, 1)[abs(level)] / max(painter.opacity(), 0.01)
+                    painter.fillPath(zone, QtGui.QColor(*tint, min(255, int(strength))))
+                    if here:                                   # the shade means how much, so an edge says where they are
+                        edge = zone, tint
+                if any(here for *_, here in b.zones):
+                    for colour, thick in (((0, 0, 0, 150), 6), (edge[1], 3)):
+                        painter.setPen(QtGui.QPen(QtGui.QColor(*colour), thick))
+                        painter.drawPath(edge[0])
                 quick, typical, state = b.bubble
                 # Two bubbles are told apart by port colour, one keeps red and amber.
                 colours = (bubble.COLOURS if len(showing) == 1 else [common.PORT_COLOURS[b.port()]] * 2)

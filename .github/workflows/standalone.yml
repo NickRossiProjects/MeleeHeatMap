@@ -94,7 +94,7 @@ jobs:
             echo "Two standalone Windows programs. Unzip one, keep its folder together and open the program inside. No Python needed."
             echo
             echo "- **Bubble Theory**: the live overlay for Slippi Dolphin. Offline modes and replays only."
-            echo "- **Bubble Theory SLP Analyzer**: reads your replays, writes a report, and saves what the overlay's bubbles use."
+            echo "- **Bubble Theory SLP Analyzer**: reads your replays and saves what the overlay's bubbles use."
             echo
             echo "The programs are not signed, so Windows may warn the first time: choose **More info**, then **Run anyway**."
             echo

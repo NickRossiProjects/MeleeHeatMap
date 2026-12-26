@@ -199,7 +199,7 @@ def fill(panel, scroll, args):
 
     # -- player bubble ---------------------------------------------------------
     ring = group("Player Bubble", "bubble_group")
-    choice("Shows", "bubble", (("Spacing Habits", "habits"), ("Play Style", "style"), ("Reaction Time", "time")), ring)
+    choice("Shows", "bubble", (("Spacing Habits", "habits"), ("Where Attacks Pay Off", "payoff"), ("Play Style", "style"), ("Reaction Time", "time")), ring)
     matchups = QtWidgets.QCheckBox("Separate Rings for Each Matchup")
     matchups.setObjectName("matchups")
     matchups.setToolTip("Needs 10 games against that character. Otherwise the rings are from all your games")
@@ -486,8 +486,9 @@ def fill(panel, scroll, args):
         di_group.setRowVisible(note, args.combo)
         for row in (keep, *extras):
             di_group.setRowVisible(row, args.trail)
-        ring.setRowVisible(matchups, args.bubble == "habits")
-        ring.setRowVisible(radius, args.bubble != "style")
+        ring.setRowVisible(matchups, args.bubble in ("habits", "payoff"))
+        ring.setRowVisible(radius, args.bubble in ("habits", "time"))
+        second.parentWidget().setVisible(args.bubble != "payoff")      # two sets of the same colours would only mix
         for name in ("react", "react_first"):
             ring.setRowVisible(named(QtWidgets.QSpinBox, name), timed)
         # Reaction time is the same for everyone, so whose data to use does not matter there.

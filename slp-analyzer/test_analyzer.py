@@ -1,57 +1,9 @@
-"""pytest test_analyzer.py: checks on made-up players whose reaction time is known."""
+"""pytest test_analyzer.py: checks on made-up players whose habits are known."""
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 import events
-from reaction import LAGS, estimate
-
-
-def fake(delay, spread=3, games=60, per=10, follow=.5, guess=0.0, seed=0):
-    """Players who follow the opponent `delay` frames later in some cases, and drift otherwise."""
-    rng, out = np.random.default_rng(seed), []
-    for _ in range(games):
-        rows = []
-        for _ in range(per):
-            dx, ox = rng.uniform(-60, 60), rng.uniform(-60, 60)
-            way = int(rng.choice([-1, 0, 1], p=[.25, .5, .25]))
-            if way and rng.random() < .3:
-                way = -int(np.sign(ox)) or 1                 # tends to go to the middle
-            stick = np.zeros(len(LAGS))
-            value = np.sign(dx) * (rng.random() < .4)
-            t = max(1, rng.normal(delay, spread))
-            guessed = rng.random() < guess
-            for k, lag in enumerate(LAGS):
-                if rng.random() < .06:
-                    value = rng.choice([-1, 0, 1, np.sign(dx)])
-                stick[k] = value
-            if way and guessed:
-                stick[LAGS >= -10] = way
-            elif way and rng.random() < follow:
-                stick[LAGS >= t] = way
-            rows.append(["tech", way, dx, ox, rng.normal(), rng.normal(),
-                         [int(100 * v) for v in stick]])
-        out.append(rows)
-    return out
-
-
-def test_known_reaction_times():
-    for delay in (12, 16, 20, 25):
-        found = [estimate(fake(delay, seed=s), draws=100) for s in range(6)]
-        assert all(e["ok"] for e in found)
-        half = np.mean([e["half"] for e in found])
-        first = np.mean([e["first"] for e in found])
-        print(delay, "half", round(half, 1), "first", round(first, 1),
-              "range", [np.round(e["first_range"], 1).tolist() for e in found[:2]])
-        assert abs(half - delay) < 1.5                       # the typical reaction
-        assert delay - 7 < first < delay - 1                 # about two spreads quicker
-
-
-def test_random_play_gives_no_estimate():
-    assert sum(estimate(fake(16, follow=0, seed=s), draws=100)["ok"] for s in range(10)) <= 1
-
-
-def test_guessing_does_not_shorten_the_estimate():
-    e = estimate(fake(18, guess=.25, seed=3), draws=100)
-    assert e["ok"] and abs(e["half"] - 18) < 2.5 and e["guess"] > .1
 
 
 class P:
@@ -142,51 +94,29 @@ def test_look_names():
     assert look(N(character=15, costume=4, name_tag=None)) == "JIGGLYPUFF YELLOW"
 
 
-def test_decision_timing_is_recovered():
-    import deciding as q
-    rng, games = np.random.default_rng(4), []
-    true = .15 * np.exp(-q.MID / 40)
-    what, gap = np.ones(len(q.DOING)), np.array([1.3, 1.0, .7])
-    what[1] = 1.6
-    for _ in range(60):
-        cells = []
-        for d in range(q.STEPS):
-            for w in range(len(q.DOING)):
-                for v in range(3):
-                    n = int(rng.integers(0, 12))
-                    cells.append([d, w, v, n, int(rng.binomial(n, min(1, true[d] * what[w] * gap[v])))])
-        games.append({"picking": {"cells": cells, "kinds": [[1, 0]] * 10}})
-    m = q.model(games)
-    assert np.allclose(m["chance"][1:-1] / true[1:-1], m["chance"][5] / true[5], rtol=.3)
-    assert 1.35 < m["what"][1] / m["what"][0] < 1.85 and 1.5 < m["gap"][0] / m["gap"][2] < 2.2
-    assert abs(m["rings"][q.NOW][0] - 40 * np.log(.15 / (np.log(2) / q.NOW))) < 12
-    assert q.ring(np.full(q.STEPS, .001), q.NOW) is None                 # someone who never hurries
-
-
-def attacker(pays, even, games=60, seed=0):
-    """Someone whose hits minus punishes fall in a line through .1 at `pays` and 0 at `even`."""
-    rng, out = np.random.default_rng(seed), []
-    for _ in range(games):
-        rows = []
-        for d in rng.uniform(0, 70, 60):
-            net = np.clip(.1 * (even - d) / (even - pays), -.5, .5)
-            u = rng.random()
-            hit, lost = u < .3 + net / 2, u > .7 + net / 2
-            rows.append({"move": "bair" if rng.random() < .5 else "nair", "neutral": True, "dx": float(d), "dy": 0.0,
-                         "outcome": "hit" if hit else "whiff", "punished": bool(lost), "gap": 1.0})
-        out.append({"attacks": rows})
-    return out
-
-
-def test_where_attacks_work_is_found():
+def test_each_distance_is_judged_by_itself():
+    """Good up close, bad in the middle, good again further out, and hardly any beyond that."""
     import outcomes
-    for pays, even in ((25, 35), (35, 50)):
-        found = np.array([[outcomes.model(attacker(pays, even, seed=s))["rings"][n][0] for n in ("pays", "even")]
-                          for s in range(6)])
-        assert np.all(abs(found.mean(0) - (pays, even)) < 3.5), found
-    m = outcomes.model(attacker(25, 35))
-    assert len(m["moves"][2]) == 2 and m["bands"][2][1] > m["bands"][2][2]
-    assert outcomes.model(attacker(25, 35, games=3)) is None                          # too few
+    rng, games = np.random.default_rng(2), []
+    for g in range(40):
+        rows = []
+        for d in (*rng.uniform(0, 70, 60), *([72.0] if g < 9 else [])):
+            good = d < 20 or 45 <= d < 65
+            hit = rng.random() < (.5 if good else .15)
+            rows.append({"move": "bair", "neutral": True, "dx": float(d), "dy": 0.0, "gap": 1.0,
+                         "outcome": "hit" if hit else "whiff", "punished": bool(rng.random() < (.2 if good else .5))})
+        games.append({"attacks": rows, "opp": 22 if g < 12 else 9 if g < 21 else None})
+    found = outcomes.for_overlay(games)
+    levels = [row[0] for row in found["bands"]]
+    assert all(v > 0 for v in levels[:3] + levels[10:12]) and all(v < 0 for v in levels[5:8])
+    assert levels[16:] == [None, None] and found["bands"][14][3] == 9
+    assert list(found["versus"]) == ["22"] and found["versus"]["22"]["games"] == 12      # 9 games are too few
+    assert outcomes.for_overlay(games[:4]) is None
+    for game in games:                                                       # as often one as the other: about even
+        for k, a in enumerate(game["attacks"]):
+            a["outcome"], a["punished"] = ("hit", False) if k % 2 else ("whiff", True)
+    levels = [row[0] for row in outcomes.by_distance(games)[:12]]
+    assert levels.count(0) >= 10 and max(map(abs, levels)) <= 1                # by chance one can look clear
 
 
 def test_play_style():
@@ -236,13 +166,6 @@ def test_old_folder_is_carried_over(tmp_path, monkeypatch):
     assert (new / "analyzer" / "cache" / "x" / "a.gz").read_text() == "read"
 
 
-def test_a_handful_of_decisions_is_not_drawn(monkeypatch):
-    """Too few to fill even the first distance band: this used to divide by zero."""
-    import report
-    monkeypatch.setattr(report, "decisions", lambda games: {"last": 0, "counts": np.zeros((4, 1))})
-    assert "Not enough" in report.habit_section([], "Fox", [])
-
-
 def test_each_matchup_gets_its_own_line():
     import habits
     def mix(*parts):
@@ -258,3 +181,25 @@ def test_each_matchup_gets_its_own_line():
     same = mix((22, 27, 30), (1, 27, 12))                                        # no difference: none is made up
     found = habits.versus(same, habits.decisions(same))
     assert abs(found[22][1]["lines"]["commit"][0] - found[1][1]["lines"]["commit"][0]) < 3
+
+
+def test_the_result_is_saved_for_the_overlay(tmp_path, monkeypatch):
+    """The whole run, with the reading of replays replaced: nothing but the overlay's file is written."""
+    import json
+    import analyze
+    (tmp_path / "replays").mkdir()
+    for k in range(3):
+        (tmp_path / "replays" / f"Game_2026010{k + 1}T000000.slp").write_bytes(b"")
+    data, said = tmp_path / "data", []
+    monkeypatch.setattr(analyze, "DATA_DIR", data)
+    monkeypatch.setattr(analyze, "CACHE", data / "analyzer" / "cache")
+    monkeypatch.setattr(analyze, "OLD_DIR", tmp_path / "none")
+    monkeypatch.setattr(analyze, "find_code", lambda files: "ABCD#123")
+    monkeypatch.setattr(analyze, "ProcessPoolExecutor", ThreadPoolExecutor)
+    games = [{**g, "char": 1, "opp": 22, "attacks": [], "styles": []} for g in player_with_line(25, 3)]
+    monkeypatch.setattr(analyze, "extract", lambda path, code: dict(games[int(path[-13]) % 3]))
+    for argv, name in (([], "ranges.json"), (["--code", "WXYZ#9"], "players/WXYZ-9.json")):
+        args = analyze.parser().parse_args([str(tmp_path / "replays"), *argv])
+        assert analyze.analyse(args, said.append, lambda *_: None) == data / name
+        assert json.loads((data / name).read_text())["games"] == 3
+    assert "3 singles games" in said and not list(tmp_path.rglob("*.html"))
