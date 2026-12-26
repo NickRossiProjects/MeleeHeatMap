@@ -8,10 +8,11 @@ from pathlib import Path
 LOG = Path.home() / ".bubble-theory" / "error.log"
 
 
-def wait_for_game(connect, title, every=1000, at_once=True):
+def wait_for_game(connect, title, every=1000, at_once=True, tool=None):
     """Whatever connect() returns once it works, or None if the window is closed first.
 
     at_once: False right after a game has closed, to give Dolphin a moment to go.
+    tool: called by the Analyze Replays button, which is left out without it.
     connect: raises SystemExit with a sentence for the user while there is nothing to connect to.
     """
     import shiboken6
@@ -42,13 +43,24 @@ def wait_for_game(connect, title, every=1000, at_once=True):
     more = QtWidgets.QLabel("Start a match, a replay or training mode. The overlay then opens by itself.")
     more.setWordWrap(True)
     leave = QtWidgets.QPushButton("Quit")
+    leave.setObjectName("quit")
     leave.clicked.connect(box.reject)
     column = QtWidgets.QVBoxLayout(box)
     column.setContentsMargins(20, 18, 20, 16)
     column.setSpacing(10)
     for part in (head, status, more):
         column.addWidget(part)
-    column.addWidget(leave, 0, QtCore.Qt.AlignRight)
+    buttons = QtWidgets.QHBoxLayout()
+    if tool:
+        reading = QtWidgets.QPushButton("Analyze Replays")
+        reading.setObjectName("analyze")
+        reading.setToolTip("Reads your saved replays for the player bubble")
+        reading.setAutoDefault(False)
+        reading.clicked.connect(lambda _=False: tool())
+        buttons.addWidget(reading)
+    buttons.addStretch()
+    buttons.addWidget(leave)
+    column.addLayout(buttons)
     result = []
 
     def again():
@@ -62,7 +74,10 @@ def wait_for_game(connect, title, every=1000, at_once=True):
     timer = QtCore.QTimer(box)
     timer.timeout.connect(again)
     timer.start(every)
-    box.exec()
+    loop = QtCore.QEventLoop()                 # not box.exec(), which would block the analyzer's window
+    box.finished.connect(loop.quit)
+    box.show()
+    loop.exec()
     timer.stop()
     shiboken6.delete(box)          # here and now: left to Python, a background thread might do it, which can crash Qt
     return result[0] if result else None

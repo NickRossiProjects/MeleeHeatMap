@@ -31,11 +31,31 @@ def test_can_be_closed_while_waiting(monkeypatch):
         raise SystemExit("Dolphin is not running.")
 
     def leave():
-        box = app.activeModalWidget()
+        box = next(w for w in app.topLevelWidgets() if w.isVisible() and w.windowTitle() == "Test")
         assert box.findChild(QtWidgets.QLabel, "status").text() == "Dolphin is not running."
-        box.findChild(QtWidgets.QPushButton).click()
+        box.findChild(QtWidgets.QPushButton, "quit").click()
     QtCore.QTimer.singleShot(30, leave)
     assert waiting.wait_for_game(connect, "Test", every=5) is None
+
+
+def test_replays_can_be_analyzed_while_waiting(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6 import QtCore, QtWidgets
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    opened, ready = [], []
+
+    def connect():
+        if not ready:
+            raise SystemExit("Dolphin is not running.")
+        return "game"
+
+    def press():
+        box = next(w for w in app.topLevelWidgets() if w.isVisible() and w.windowTitle() == "Test")
+        assert not box.isModal()                                  # or the analyzer's window could not be used
+        box.findChild(QtWidgets.QPushButton, "analyze").click()
+        ready.append(1)
+    QtCore.QTimer.singleShot(30, press)
+    assert waiting.wait_for_game(connect, "Test", every=5, tool=lambda: opened.append(1)) == "game" and opened == [1]
 
 
 def test_errors_are_shown_and_kept(monkeypatch, tmp_path):
@@ -123,6 +143,12 @@ def test_quit_while_waiting_for_the_next_game(monkeypatch):
     overlay.main()
     assert runs == [1] and "Settings" in seen[0][0] and seen[0][1] is None
     monkeypatch.setattr(overlay.sys, "argv", ["overlay.py", "--rect", "0,0,640,480", "--no-panel"])      # nothing else to close
-    QtCore.QTimer.singleShot(60, lambda: app.activeModalWidget().findChild(QtWidgets.QPushButton).click())
+    QtCore.QTimer.singleShot(60, lambda: next(
+        b for w in app.topLevelWidgets() if w.isVisible() and (b := w.findChild(QtWidgets.QPushButton, "quit"))).click())
     overlay.main()
     assert runs == [1, 1]
+
+
+def test_version_is_in_the_changelog():
+    from pathlib import Path
+    assert f"- **v{overlay.common.VERSION}** " in Path(overlay.__file__).with_name("CHANGELOG.md").read_text(encoding="utf-8")

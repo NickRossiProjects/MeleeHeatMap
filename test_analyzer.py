@@ -139,13 +139,6 @@ def test_play_style_shares():
     assert outcomes.play_style(games[:5]) is None
 
 
-def test_version_is_in_the_changelog():
-    import pathlib
-    import ranges
-    text = pathlib.Path(ranges.__file__).with_name("CHANGELOG.md").read_text(encoding="utf-8")
-    assert text.split("**")[1] == ranges.VERSION
-
-
 def test_old_folder_is_carried_over(tmp_path, monkeypatch):
     import analyze
     old, new = tmp_path / "old", tmp_path / "new"
@@ -195,7 +188,7 @@ def test_the_result_is_saved_for_the_overlay(tmp_path, monkeypatch):
     monkeypatch.setattr(analyze, "CACHE", data / "analyzer" / "cache")
     monkeypatch.setattr(analyze, "OLD_DIR", tmp_path / "none")
     monkeypatch.setattr(analyze, "find_code", lambda files: "ABCD#123")
-    monkeypatch.setattr(analyze, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(analyze, "ProcessPoolExecutor", lambda *a, **k: ThreadPoolExecutor(2))
     games = [{**g, "char": 1, "opp": 22, "attacks": [], "styles": []} for g in player_with_line(25, 3)]
     monkeypatch.setattr(analyze, "extract", lambda path, code: dict(games[int(path[-13]) % 3]))
     for argv, name in (([], "ranges.json"), (["--code", "WXYZ#9"], "players/WXYZ-9.json")):

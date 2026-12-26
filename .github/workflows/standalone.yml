@@ -1,6 +1,6 @@
-# Builds the two standalone Windows programs. A push to the "standalone" branch only tests the build;
-# a version tag such as v33.26, pushed or made with a new release on GitHub, also publishes both.
-name: Standalone programs
+# Builds the standalone Windows program. A push to the "standalone" branch only tests the build;
+# a version tag such as v33.26, pushed or made with a new release on GitHub, also publishes it.
+name: Standalone program
 on:
   push:
     branches: [standalone]
@@ -23,19 +23,13 @@ jobs:
       - run: pip install pip-audit==2.10.1
       # Neither of these can be reached here. CVE-2026-137940 needs Pillow's ImageMath, which is left out of the
       # program. CVE-2026-25087 is in a part of Arrow that its Python package does not expose.
-      - run: pip-audit -r packaging/overlay.txt --disable-pip --require-hashes --ignore-vuln CVE-2026-137940
-      - run: pip-audit -r packaging/analyzer.txt --disable-pip --require-hashes --ignore-vuln CVE-2026-25087
+      - run: pip-audit -r packaging/overlay.txt --disable-pip --require-hashes --ignore-vuln CVE-2026-137940 --ignore-vuln CVE-2026-25087
 
   build:
-    name: Build ${{ matrix.program }}
+    name: Build Bubble Theory
     runs-on: windows-latest
     permissions:
       contents: read
-    strategy:
-      matrix:
-        program: [overlay, analyzer]
-    env:
-      PROGRAM: ${{ matrix.program }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,14 +38,14 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the locked packages
-        run: python -m pip install --require-hashes -r "packaging/$env:PROGRAM.txt"
+        run: python -m pip install --require-hashes -r packaging/overlay.txt
       - name: Build and self-test
         run: |
-          python packaging/build.py $env:PROGRAM
+          python packaging/build.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $zip = Get-Item dist/*.zip
           $size = [math]::Round($zip.Length / 1MB)
-          echo "::notice title=$env:PROGRAM build::$(Get-Content "dist/$env:PROGRAM-test.txt") - $($zip.Name), $size MB"
+          echo "::notice title=Build::$(Get-Content "dist/overlay-test.txt") - $($zip.Name), $size MB"
       - name: Scan with Windows Defender
         run: |
           $tool = Join-Path $env:ProgramFiles "Windows Defender\MpCmdRun.exe"
@@ -60,12 +54,12 @@ jobs:
           $code = $LASTEXITCODE
           $text = (Get-Content scan.txt | Where-Object { $_ -match "found|threat|error|failed" }) -join " / "
           $signatures = (Get-MpComputerStatus -ErrorAction SilentlyContinue).AntivirusSignatureVersion
-          echo "::notice title=$env:PROGRAM Defender scan::exit code $code, signatures $signatures - $text"
-          "$env:PROGRAM Defender scan: exit code $code - $text" | Out-File "dist/$env:PROGRAM-scan.txt" -Encoding utf8
+          echo "::notice title=Defender scan::exit code $code, signatures $signatures - $text"
+          "Defender scan: exit code $code - $text" | Out-File "dist/overlay-scan.txt" -Encoding utf8
           exit $code
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.program }}
+          name: overlay
           path: |
             dist/*.zip
             dist/*.txt
@@ -87,16 +81,15 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - name: Check that the tag matches the overlay's version
+      - name: Check that the tag matches the program's version
         run: test -f "files/Bubble-Theory-$TAG-windows.zip"
       - run: |
           {
-            echo "Two standalone Windows programs. Unzip one, keep its folder together and open the program inside. No Python needed."
+            echo "A standalone Windows program. Unzip it, keep the folder together and open **Bubble Theory** inside. No Python needed."
             echo
-            echo "- **Bubble Theory**: the live overlay for Slippi Dolphin. Offline modes and replays only."
-            echo "- **Bubble Theory SLP Analyzer**: reads your replays and saves what the overlay's bubbles use."
+            echo "It draws on top of Slippi Dolphin in offline modes and replays only. **Analyze Replays** reads your own replays for the player bubble; there is no separate Analyzer any more."
             echo
-            echo "The programs are not signed, so Windows may warn the first time: choose **More info**, then **Run anyway**."
+            echo "The program is not signed, so Windows may warn the first time: choose **More info**, then **Run anyway**."
             echo
             echo "Checksums (SHA-256):"
             echo '```'

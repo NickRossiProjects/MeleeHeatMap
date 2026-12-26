@@ -14,8 +14,11 @@ LABELS = {"dash": "Dash", "wavedash": "Wavedash", "shorthop": "Short Hop",
           "float": "Peach Float"}
 
 
-def make_panel(args, on_close):
-    """Every control writes straight into `args`; the overlay reads it on its next tick."""
+def make_panel(args, on_close, tool=None):
+    """Every control writes straight into `args`; the overlay reads it on its next tick.
+
+    tool: called by the Analyze Replays button.
+    """
 
     class Panel(QtWidgets.QWidget):
         def closeEvent(self, event):
@@ -23,6 +26,7 @@ def make_panel(args, on_close):
             event.accept()
 
     panel = Panel(None, QtCore.Qt.WindowStaysOnTopHint)
+    panel.tool = tool
     panel.fits = True                              # whether it follows the height of the settings
     panel.setWindowTitle(f"Bubble Theory v{common.VERSION} Settings")
     scroll = QtWidgets.QScrollArea()
@@ -46,6 +50,7 @@ def make_panel(args, on_close):
         panel.fits = True
         scroll.verticalScrollBar().setValue(down)
 
+    panel.refill = refill                          # also for when there are new players to choose from
     outer.addWidget(preset_bar(panel, args, refill))
     outer.addWidget(scroll)
     fill(panel, scroll, args)
@@ -222,6 +227,13 @@ def fill(panel, scroll, args):
     number("Port", "second", 0, 4, form=second)
     content.findChild(QtWidgets.QSpinBox, "second").setSpecialValueText("Off")
     choice("Player", "player2", names, second)
+
+    reading = QtWidgets.QPushButton("Analyze Replays")
+    reading.setObjectName("analyze")
+    reading.setToolTip("Reads your saved replays for Spacing Habits, Where Attacks Pay Off and Play Style, "
+                       "or adds another player to choose from")
+    reading.clicked.connect(lambda _=False: panel.tool and panel.tool())
+    ring.addRow(reading)
 
     # -- heatmap ---------------------------------------------------------------
     heat = group("Heatmap", "heatmap_group")

@@ -1,6 +1,6 @@
 This program includes Python and the open source packages listed in this folder, each under its own licence.
 
-Qt for Python (PySide6, shiboken6 and Qt) and, in the overlay, libmelee (melee) are under the GNU Lesser General
+Qt for Python (PySide6, shiboken6 and Qt) and libmelee (melee) are under the GNU Lesser General
 Public License, version 3. They are unmodified. Their source code is at https://code.qt.io and
 https://github.com/vladfi1/libmelee, and you may replace them with your own builds: they are separate files in the
 _internal folder, and this program's own source code and build scripts are at

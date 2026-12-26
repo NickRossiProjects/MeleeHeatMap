@@ -3,11 +3,14 @@ import argparse
 import gzip
 import hashlib
 import json
+import multiprocessing
 import os
 import re
 import shutil
 import sys
+import threading
 import time
+import traceback
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime
@@ -16,12 +19,15 @@ from pathlib import Path
 import peppi_py
 
 from events import extract
-from ranges import VERSION, save
+from ranges import save
 from replay import LOOK, char_name, clean_code
+from version import VERSION
 
 HERE = Path(__file__).resolve().parent
 DATA_DIR = Path.home() / ".bubble-theory"          # profiles, shared with the overlay
 CACHE = DATA_DIR / "analyzer" / "cache"
+LOG = DATA_DIR / "analyzer-error.log"
+SPAWN = multiprocessing.get_context("spawn")
 OLD_DIR = Path.home() / ".melee-lab"               # the name before 1.8
 
 
@@ -65,7 +71,17 @@ def find_code(files):
     return seen.most_common(1)[0][0] if seen else None
 
 
+waiting = None                                     # in a worker: an event that is set while it should wait
+
+
+def worker(hold):
+    global waiting
+    waiting = hold
+
+
 def one(job):
+    while waiting is not None and waiting.is_set():
+        time.sleep(.2)
     path, code, folder = job
     info = os.stat(path)
     saved = Path(folder) / (hashlib.sha1(f"{path}|{info.st_size}|{int(info.st_mtime)}".encode()).hexdigest() + ".gz")
@@ -86,7 +102,7 @@ def one(job):
 
 def parser():
     ap = argparse.ArgumentParser(description="Saves your spacing habits, attack results and play style for the Bubble Theory overlay")
-    ap.add_argument("--version", action="version", version=f"Bubble Theory SLP Analyzer {VERSION}")
+    ap.add_argument("--version", action="version", version=f"Bubble Theory v{VERSION}")
     ap.add_argument("folder", nargs="?", help="replay folder, subfolders included (default: your Slippi folder)")
     ap.add_argument("--code", help="connect code, e.g. ABCD#123 (default: whoever is in most games)")
     ap.add_argument("--look", help='pick a player by character and colour instead, e.g. "fox green", for '
@@ -96,6 +112,39 @@ def parser():
     return ap
 
 
+def background(args, pipe, stopping, hold):
+    """analyse() in a process of its own, for the overlay: at the lowest priority, on half of the cores.
+
+    Tells what happens through the pipe: ("said", text), ("moved", done, total, seconds left), then ("done",) or
+    ("failed", why).
+    """
+    import psutil
+    me, parent = psutil.Process(), multiprocessing.parent_process()
+    me.nice(psutil.IDLE_PRIORITY_CLASS if sys.platform == "win32" else 19)          # its own workers get the same
+    tell = lambda *what: pipe.send(what)
+
+    def watch():                                   # if the overlay is killed, nothing may be left running, or waiting
+        parent.join()
+        for p in me.children(recursive=True):
+            p.kill()
+        os._exit(1)
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        analyse(args, lambda text: tell("said", text), lambda *how: tell("moved", *how),
+                stopping.is_set, max((os.cpu_count() or 2) // 2, 1), hold)
+    except SystemExit as e:
+        tell("failed", str(e))
+    except Exception as e:
+        try:
+            LOG.parent.mkdir(parents=True, exist_ok=True)
+            LOG.write_text(f"{datetime.now():%Y-%m-%d %H:%M} v{VERSION}\n{traceback.format_exc()}", encoding="utf-8")
+        except OSError:
+            pass
+        tell("failed", f"Something went wrong: {type(e).__name__}: {e}\nDetails: {LOG}")
+    else:
+        tell("done")
+
+
 def main():
     def progress(done, total, left):
         print(f"\r  {done:,} of {total:,}, about {left / 60:.0f} min left   ", end="" if done < total else "\n", flush=True)
@@ -103,11 +152,12 @@ def main():
     analyse(parser().parse_args(), print, progress)
 
 
-def analyse(args, say, progress, cancelled=lambda: False):
+def analyse(args, say, progress, cancelled=lambda: False, workers=None, hold=None):
     """Read the replays and save the overlay's data. Returns the path of the file.
 
     say(sentence) and progress(done, total, seconds left) tell the user what is happening. Raises SystemExit
-    with a sentence if it cannot be done, or once cancelled() is true.
+    with a sentence if it cannot be done, or once cancelled() is true. workers: processes to use, all cores if None.
+    hold: an event; while it is set no more replays are read.
     """
     folder = Path(args.folder) if args.folder else default_folder()
     if not folder or not folder.is_dir():
@@ -132,10 +182,9 @@ def analyse(args, say, progress, cancelled=lambda: False):
     store = CACHE / f"{re.sub(r'[^A-Z0-9]', '-', code)}-{version.hexdigest()[:10]}"
     carry_over()
     store.mkdir(parents=True, exist_ok=True)
-    say(f"Bubble Theory SLP Analyzer {VERSION}")
     say(f"Reading {len(files):,} replays for {name}")
     results, start = [], time.time()
-    with ProcessPoolExecutor() as pool:
+    with ProcessPoolExecutor(workers, mp_context=SPAWN, initializer=worker, initargs=(hold,)) as pool:
         jobs = [(str(f), code, str(store)) for f in files]
         for k, r in enumerate(pool.map(one, jobs, chunksize=8), 1):
             results.append(r)
@@ -155,7 +204,6 @@ def analyse(args, say, progress, cancelled=lambda: False):
     kept = DATA_DIR / ("ranges.json" if mine_too else f"players/{safe}.json")
     chars = save(games, kept, name)
     say(f"Saved for the overlay: {', '.join(map(char_name, chars)) or 'not enough games with any character yet'}")
-    say("Restart the overlay to use it.")
     return kept
 
 

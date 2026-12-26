@@ -1,24 +1,20 @@
-# PyInstaller recipe for both programs. Run through build.py, which sets PROGRAM.
+# PyInstaller recipe. Run through build.py, which sets the name and version.
 import os
 import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = os.path.dirname(SPECPATH)
-OVERLAY = os.environ["PROGRAM"] == "overlay"
-HOME = ROOT if OVERLAY else os.path.join(ROOT, "slp-analyzer")
 NAME = os.environ["PROGRAM_NAME"]
 VERSION = os.environ["PROGRAM_VERSION"]
-ICON = os.path.join(SPECPATH, f"{os.environ['PROGRAM']}.ico")
+ICON = os.path.join(SPECPATH, "overlay.ico")
 
-datas = [(os.path.join(SPECPATH, f"{os.environ['PROGRAM']}.png"), "packaging")]
-if OVERLAY:
-    datas += collect_data_files("melee")
-else:                         # the .py files are read to tell when saved results are out of date
-    datas += [(os.path.join(HOME, f), ".") for f in ("data.json", "events.py", "replay.py")]
+datas = [(os.path.join(SPECPATH, "overlay.png"), "packaging")] + collect_data_files("melee")
+# The .py files are read to tell when saved results are out of date.
+datas += [(os.path.join(ROOT, f), ".") for f in ("data.json", "events.py", "replay.py")]
 
 unused = ["tkinter", "pygame", "PIL.ImageMath", "PIL._imagingmath", "pytest", "setuptools", "pip"]
-a = Analysis([os.path.join(HOME, "overlay.py" if OVERLAY else "app.py")], pathex=[HOME], datas=datas, excludes=unused)
+a = Analysis([os.path.join(ROOT, "overlay.py")], pathex=[ROOT], datas=datas, excludes=unused)
 a.binaries = [b for b in a.binaries if "videoio_ffmpeg" not in b[0]]       # OpenCV's video support
 
 version = None

@@ -1,4 +1,4 @@
-"""Draws both programs' icons: python packaging/icons.py (needs PySide6 and Pillow)."""
+"""Draws the program's icon: python packaging/icons.py (needs PySide6 and Pillow)."""
 import io
 import os
 from pathlib import Path
@@ -21,20 +21,11 @@ SHINE = """<path d="M118 178 C130 128 160 98 206 84" fill="none" stroke="#fff" s
 SHADE = '<path d="M392 236 C388 300 344 350 280 364" fill="none" stroke="#dc569f" stroke-width="17" stroke-linecap="round" opacity=".55"/>'
 
 
-def bars(small):
-    """The Analyzer's bubble has a little chart in it."""
-    out, wide = "", 56 if small else 50
-    for i, (tall, colour) in enumerate(((78, "#ffe14d"), (150, "#ffffff"), (112, "#6fd0ff"))):
-        out += (f'<rect x="{166 + i * 66 - (3 if small else 0)}" y="{306 - tall}" width="{wide}" height="{tall}" rx="12" '
-                f'fill="{colour}" stroke="{INK}" stroke-width="{18 if small else 13}"/>')
-    return out
-
-
-def picture(chart, size):
+def picture(size):
     small = size <= 32                   # tiny icons are bolder
     line = 34 if size <= 24 else 28 if small else 23
     bubble = (f'<circle cx="256" cy="212" r="188" fill="url(#gum)" stroke="{INK}" stroke-width="{line}"/>'
-              + ("" if small else SHADE) + SHINE.format(*((40, 0) if small else (27, 14))) + (bars(small) if chart else ""))
+              + ("" if small else SHADE) + SHINE.format(*((40, 0) if small else (27, 14))))
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 2 420 420">{DEFS}{bubble}</svg>'
     image = QtGui.QImage(size * 4, size * 4, QtGui.QImage.Format_ARGB32)
     image.fill(0)
@@ -50,7 +41,6 @@ def picture(chart, size):
 
 if __name__ == "__main__":
     app = QtGui.QGuiApplication([])
-    for name, chart in (("overlay", False), ("analyzer", True)):
-        pictures = [picture(chart, n) for n in SIZES]
-        pictures[-1].save(HERE / f"{name}.png")
-        pictures[-1].save(HERE / f"{name}.ico", sizes=[(n, n) for n in SIZES], append_images=pictures[:-1])
+    pictures = [picture(n) for n in SIZES]
+    pictures[-1].save(HERE / "overlay.png")
+    pictures[-1].save(HERE / "overlay.ico", sizes=[(n, n) for n in SIZES], append_images=pictures[:-1])

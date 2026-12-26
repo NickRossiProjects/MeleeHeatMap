@@ -330,7 +330,7 @@ def test_where_attacks_pay_off(monkeypatch):
     assert {level for level, *_ in s.one.zones} == {-1}
     s.one.data = {}
     s.next()
-    assert not s.one.zones and "run SLP Analyzer" in s.one.notes[0]
+    assert not s.one.zones and "press Analyze Replays" in s.one.notes[0]
 
 
 def test_label_without_an_outer_ring():

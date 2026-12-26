@@ -1,6 +1,6 @@
 """Play style: how each attack is brought, live. Walling, running in, up close, or punishing a miss.
 
-It reads movement, not intent. The same rules as `styles` in the SLP Analyzer's events.py.
+It reads movement, not intent. The same rules as `styles` in events.py.
 """
 import collections
 

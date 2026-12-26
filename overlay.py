@@ -3,6 +3,10 @@
   python overlay.py --check     # print what is read from the game, draw nothing
   python overlay.py             # run the overlay (Ctrl+C in this terminal to quit)
 """
+if __name__ == "__main__":                         # first of all: the analyzer's processes start this same program
+    import multiprocessing
+    multiprocessing.freeze_support()
+
 import argparse
 import collections
 import concurrent.futures
@@ -16,6 +20,7 @@ import numpy as np
 import psutil
 
 import align
+import analyzer
 import bubble
 import combo
 import common
@@ -338,11 +343,11 @@ class Bubble:
         return self.args.player2 if self.second else self.args.player
 
     def load(self):
-        """Read what the SLP Analyzer saved for this player."""
+        """Read what analyzing replays has saved for this player."""
         self.player = self.wanted()             # "me" or a connect code
         data = bubble.players().get(self.player, {})
         self.habits, self.data = bubble.habits_in(data), data
-        self.said = None
+        self.said, self.loaded = None, getattr(self.args, "loaded", 0)
 
     def clear(self):
         self.threats = {}
@@ -376,6 +381,8 @@ class Bubble:
         if self.wanted() != self.player:             # changed in the settings window
             self.load()
             self.style.reset()
+        elif self.loaded != getattr(a, "loaded", 0):         # replays were analyzed meanwhile
+            self.load()
         me = current.get((self.port(), 0))
         others = {k: p for k, p in current.items() if k[0] != self.port()}
         habits, borrowed = bubble.habits_for(self.habits, me.character.value) if me else (None, None)
@@ -397,7 +404,7 @@ class Bubble:
             self.follow_style(me, others, now, count)
             return
         if a.bubble == "habits":
-            self.notes = ["No spacing habits saved yet, run the Bubble Theory SLP Analyzer: showing Reaction Time"]
+            self.notes = ["No spacing habits saved yet, press Analyze Replays in the settings: showing Reaction Time"]
         others = {k: p for k, p in others.items() if k in self.threats}
         if not others:
             self.size = None
@@ -417,7 +424,7 @@ class Bubble:
             return
         found = bubble.payoff_in(self.data, me.character, them.character, self.args.matchups)
         if found is None:
-            self.notes.append(f"No attack results saved for {me.character.name} yet: run SLP Analyzer 1.17 or later")
+            self.notes.append(f"No attack results saved for {me.character.name} yet: press Analyze Replays in the settings")
             return
         bands, step, which = found
         away = float(np.hypot(them.position.x - me.position.x, them.position.y - me.position.y))
@@ -440,7 +447,7 @@ class Bubble:
         usual = bubble.styles_in(self.data, me.character.value)
         self.mix = *self.style.mix(), usual, f"P{self.port()} {me.character.name}"
         if not usual:
-            self.notes.append(f"No usual play style saved for {me.character.name} yet: run the latest SLP Analyzer")
+            self.notes.append(f"No usual play style saved for {me.character.name} yet: press Analyze Replays in the settings")
 
     def follow_habits(self, habits, me, others, port, now):
         """Rings at my own distances, with what I usually do and how I usually respond."""
@@ -1326,11 +1333,11 @@ def parse(argv=None, start=None):
         ap.error("--outline-width must be 1-12, --scale and --stretch 0.3-3")
     if not all(25 <= v <= 300 for v in (args.window_width, args.window_height)):
         ap.error("--window-width and --window-height must be 25-300")
-    known = bubble.players()                   # measured by the Bubble Theory SLP Analyzer, if it has been run
+    known = bubble.players()                   # measured from replays, if any were analyzed
     args.player = next((k for k in known if k.upper() == args.player.upper()), None)
     if args.player is None:
         ap.error("--player must be one of: " + ", ".join(known)
-                 + ". Run the Bubble Theory SLP Analyzer with --code to add someone.")
+                 + ". Analyze Replays in the settings adds someone.")
     if args.player2 is None:                   # whoever else has been measured, if anyone
         args.player2 = next((k for k in known if k != args.player), args.player)
     found = next((k for k in known if k.upper() == args.player2.upper()), None)
@@ -1399,9 +1406,10 @@ def self_test(out):
     grid, grabs = reach.compute(fox, 7, cell=common.cell(args), split_grabs=True)
     image, *_ = common.heat_rgba(grid, 7, args.contrast, 1, args.alpha, args.show, 1, grabs, common.detail(args),
                                  crop_only=True)
-    from PIL import ImageGrab                                          # used to find the picture's shape
     parts = {"heatmap": bool(image.any()), "panel": True, "memory reader": not dme.is_hooked(),
-             "screen": callable(ImageGrab.grab)}
+             "replay analyzer": analyzer_works()}
+    from PIL import ImageGrab                                          # used to find the picture's shape
+    parts["screen"] = callable(ImageGrab.grab)
     if sys.platform == "win32":
         parts["window finder"], parts["picture shape"] = try_window_finding()
     with open(out, "w", encoding="utf-8") as f:
@@ -1433,26 +1441,36 @@ def main():
     app.setWindowIcon(QtGui.QIcon(os.path.join(os.path.dirname(os.path.abspath(__file__)), "packaging", "overlay.png")))
     app.setQuitOnLastWindowClosed(False)       # its windows close and open again between games
     title, again, controls = f"Bubble Theory v{common.VERSION}", False, None
+
+    def saved():
+        """New results from replays: use them at once, and offer any new player."""
+        new_results(args)
+        if controls:
+            controls.refill()
+
+    tool = analyzer.Tool(saved)
     try:
         while True:                            # the settings, and their window, stay from one game to the next
             found = (waiting.wait_for_next(connect, controls) if again and controls else
-                     waiting.wait_for_game(connect, title, at_once=not again))
+                     waiting.wait_for_game(connect, title, at_once=not again, tool=tool.open))
             if not found:
                 break
             if not args.no_panel and controls is None:
-                controls = panel.make_panel(args, app.exit)
+                controls = panel.make_panel(args, app.exit, tool.open)
                 controls.show()
             pid, game = found
             try:
-                again = run(game, args, pid)
+                again = run(game, args, pid, tool)
             except KeyboardInterrupt:
                 again = False
             finally:
+                tool.playing(False)
                 unhook()
             if not again:
                 break
             print("The game closed. Waiting for the next one.")
     finally:
+        tool.close()
         if controls:
             import shiboken6
             controls.hide()
@@ -1465,7 +1483,46 @@ def unhook():
     dme.un_hook()
 
 
-def run(game, args, pid):
+def analyzer_works():
+    """Whether replays can be read, by other processes. A damaged one has to be told apart, not end it."""
+    import tempfile
+    import analyze
+    with tempfile.TemporaryDirectory() as folder:
+        with open(os.path.join(folder, "Game_20260101T000000.slp"), "wb") as f:
+            f.write(b"not a replay")
+        args = analyze.parser().parse_args([folder, "--code", "ABCD#123"])
+        work, told = analyzer.Work(args), []
+        for signal_ in (work.said, work.failed):
+            signal_.connect(told.append)
+        end = time.monotonic() + 90
+        while work.timer.isActive() and time.monotonic() < end:
+            work.listen()
+            time.sleep(.05)
+        if work.timer.isActive():
+            work.stop()
+            work.finish()
+    works = any("1 unreadable" in t for t in told)
+    if not works:
+        print("Replay analyzer:", told)
+    return works
+
+
+def new_results(args):
+    """Replays were analyzed: every bubble loads again, and there may be more players to choose from."""
+    args.loaded = getattr(args, "loaded", 0) + 1
+    args.choices["player"] = args.choices["player2"] = list(bubble.players())
+
+
+def match_on(game, before):
+    """(whether a match is being played, the game's frame count). Online too: nothing is drawn, only counted."""
+    try:
+        count = game.frames()
+        return count != before and any(game.fighter(port) for port in (1, 2, 3, 4)), count
+    except (RuntimeError, OSError):
+        return False, before
+
+
+def run(game, args, pid, tool=None):
     """Show the overlay until the settings window or the game closes. Returns whether it was the game."""
     import shiboken6
     from PySide6 import QtCore, QtWidgets
@@ -1479,6 +1536,15 @@ def run(game, args, pid):
         timer.setTimerType(QtCore.Qt.PreciseTimer)
         timer.timeout.connect(fn)
         timer.start(interval)
+    if tool:
+        seen = [None]
+
+        def look():
+            on, seen[0] = match_on(game, seen[0])
+            tool.playing(on)
+        timer = QtCore.QTimer(widget)
+        timer.timeout.connect(look)
+        timer.start(500)
     # Ask Qt to stop on Ctrl+C. The frequent timer above lets Python notice the signal.
     previous = signal.signal(signal.SIGINT, lambda *_: app.exit())
     try:

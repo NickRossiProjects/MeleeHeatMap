@@ -1,17 +1,12 @@
-"""Play style, live and in the SLP Analyzer."""
-import sys
-from pathlib import Path
-
+"""Play style, live and from replays."""
 import melee
 import pytest
 
 import bubble
+import events
 import overlay
 import styles
 from test_overlay import fake, player
-
-sys.path.append(str(Path(__file__).resolve().parent / "slp-analyzer"))
-events = pytest.importorskip("events")                 # the analyzer is not in every download
 
 FOX, FALCO = melee.Character.FOX, melee.Character.FALCO
 TILT = 57

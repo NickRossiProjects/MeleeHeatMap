@@ -1,4 +1,4 @@
-"""A bubble around you, sized by how you actually play. The numbers come from the SLP Analyzer.
+"""A bubble around you, sized by how you actually play. The numbers come from analyzed replays.
 
 habits (default): rings at the distances where your own decisions change.
     red      closer than your commit line: more than half of what you start is an attack or grab
@@ -57,7 +57,7 @@ FILES = (HOME / ".bubble-theory" / "ranges.json",
 
 
 def read(files=FILES):
-    """What the SLP Analyzer saved, or {}."""
+    """What analyzing replays saved, or {}."""
     for f in files:
         try:
             data = json.loads(Path(f).read_text(encoding="utf-8"))
@@ -69,7 +69,7 @@ def read(files=FILES):
 
 
 def players(files=FILES):
-    """{name: what the SLP Analyzer saved}: "me", then anyone else it was run for, by connect code."""
+    """{name: what analyzing replays saved}: "me", then anyone else it was run for, by connect code."""
     found = {ME: read(files)}
     for folder in reversed([Path(f).parent / "players" for f in files]):       # newest run wins
         for f in sorted(folder.glob("*.json")):
@@ -164,7 +164,7 @@ def usually(habits, distance):
 
 
 def option(p, was, other):
-    """What `p` has just started, given the action they were in, or None. Matches the SLP Analyzer."""
+    """What `p` has just started, given the action they were in, or None. Matches events.py."""
     now = p.action.value
     if now == was:
         return None

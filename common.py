@@ -6,7 +6,7 @@ import bubble
 import moves
 import reach
 
-VERSION = "33.79"                     # see CHANGELOG.md
+from version import VERSION                     # noqa: F401
 
 # The earliest frames in --contrast high when several characters are on screen.
 EARLY_COLOURS = {1: (255, 70, 200), 2: (40, 225, 240), 3: (255, 125, 20), 4: (190, 245, 50)}
@@ -52,7 +52,7 @@ def add_arguments(ap):
                     help="heatmap: everything, only where both characters can hit, or only where one can and the other cannot")
     ap.add_argument("--me", type=int, choices=(1, 2, 3, 4), default=1, help="port the bubble goes on (default 1)")
     ap.add_argument("--player", default="me",
-                    help="whose data shapes the bubble: me, or a connect code the Bubble Theory SLP Analyzer was run for")
+                    help="whose data shapes the bubble: me, or a connect code whose replays were analyzed")
     ap.add_argument("--second", type=int, choices=(0, 1, 2, 3, 4), default=0,
                     help="port for a second bubble, 0 for none (default)")
     ap.add_argument("--player2",

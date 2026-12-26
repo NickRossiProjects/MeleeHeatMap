@@ -4,9 +4,8 @@ from collections import Counter
 
 import outcomes
 from habits import for_overlay
+from version import VERSION
 
-
-VERSION = "1.18"               # of the SLP Analyzer; see CHANGELOG.md
 
 
 def save(games, path, code):

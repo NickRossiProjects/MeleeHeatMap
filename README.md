@@ -112,9 +112,8 @@ for 1 second, or as long as you set under **Keep For**.
 
 A bubble around your character. Choose what it is based on under **Shows**.
 
-*Spacing Habits*, *Where Attacks Pay Off* and *Play Style* come from your own replays. Run the
-[Bubble Theory SLP Analyzer](slp-analyzer/README.md) once to read them, then restart the overlay. *Reaction Time* works
-without it.
+*Reaction Time* works right away. *Spacing Habits*, *Where Attacks Pay Off* and *Play Style* come from your own replays,
+which have to be [analyzed](#analyze-your-replays) once.
 
 The number on each ring is its distance from you, in game units.
 
@@ -141,7 +140,7 @@ How your own attacks in neutral have gone, by how far away the opponent was when
 - **Nothing:** too few attacks from there to tell.
 
 Each distance is judged by itself. The zone the opponent is in has an outline. With 10 or more games against a character
-the colours are from that matchup. It needs SLP Analyzer 1.17 or later. It shows how your attacks went, not what the
+the colours are from that matchup. It shows how your attacks went, not what the
 right play is.
 
 ### Play Style
@@ -167,9 +166,27 @@ It reads movement, not intent. Grabs, shines and projectiles are left out.
 It follows what the opponent could do right now, so it changes while you stand still, and its number is the distance on
 their side. It uses 15 frames for a quick reaction and 20 for a typical one. Both can be changed.
 
+### Analyze your replays
+
+1. Press **Analyze Replays**, in the window that waits for Dolphin or under **Player Bubble** in the settings.
+2. Check the replay folder and the player, then press **Analyze**.
+
+The bubble uses the results as soon as it is done. The first time can take a few minutes with thousands of games; later
+runs only read new ones. It pauses while a game is playing, to keep the game and the overlay smooth. Tick **Keep Going
+While a Game Is Playing** if you would rather not wait.
+
+It only reads replays, and everything stays on your computer.
+
 ### Someone else's bubble
 
-Run the Analyzer with their connect code, then pick them under **Player**. Set a port under **Second Player** to see two
+In **Analyze Replays**, set **Player** to *Connect Code* and enter theirs. It can only use games in your own replay
+folder. Their results are kept apart from yours: pick them under **Player** in the settings.
+
+Console and tournament recordings have no connect codes. For those, choose *Character and Color* and enter something
+like `fox green`. It takes only players without a name tag; add one as `fox green [ABCD]`. Anyone else using the same
+color without a tag is mixed in, so check that it is one person.
+
+Set a port under **Second Player** to see two
 bubbles at once.
 
 ## Fixing problems
@@ -182,7 +199,7 @@ bubbles at once.
 | The heatmap is choppy | lower **Frames Ahead**, or untick a port |
 | The edge is hard to see | set **Contrast** to *Border-High*, or raise the heatmap under **Overlay Opacities** |
 | Something covers too much of the game | lower it under **Picture > Overlay Opacities**. The heatmap, DI lines, full DI range and player bubble each have their own. They start at 70% (heatmap and bubble) and 90% (DI lines and range) |
-| No separate rings for a matchup | run the latest Analyzer again. It takes 10 games against that character |
+| No separate rings for a matchup | press **Analyze Replays** again. It takes 10 games against that character |
 | Nothing is drawn | check that you are not online, and that Dolphin is not in exclusive fullscreen |
 
 ## More detail
@@ -207,6 +224,44 @@ bubbles at once.
 </details>
 
 <details>
+<summary><b>How replays are read</b></summary>
+
+**Spacing habits**
+
+- **Commit line:** the distance where half of what you start in neutral is an attack, aerial or grab.
+- **Matchups:** with 10 or more games against a character, the lines are also worked out for that matchup alone. Each
+  distance leans on your usual habits as if they were 50 more decisions, which described unseen games better than either
+  on its own.
+- **Responses:** for each option an opponent starts, your play 16-32 frames later is compared with
+  ordinary moments at the same distance. The first 9 frames, too early to be a reaction, are used to
+  remove whatever was already different. Whole games are resampled 600 times, and only changes well
+  beyond chance are named. "No clear response" can simply mean too few examples.
+
+**Where attacks pay off**
+
+Every attack you start in neutral either hits, or misses or gets shielded and may then get you hit or grabbed. Each step
+of 5 units is judged by its own attacks, with the steps beside it counting for half. It gets a color only if resampling
+your games 300 times leaves little doubt which side is ahead, and no color at all with too few attacks.
+
+**Play style**
+
+Each attack you start in neutral is one of five styles. If their attack's hitbox came out within 50 units and missed, yours is
+a *whiff punish*, or a *bait and punish* if you had backed off more than 8 units first. Otherwise it is *running in* if you
+move more than 10 units towards them from 5 frames before it starts to 10 after, *up close* if you were within 20 units, and
+*walling* if you were farther away or backing off. These limits are choices (`events.py`), so trust the mix more than any
+single attack.
+
+**Left out:** doubles, CPU games, offline games without a connect code, games under 20 seconds, and replays from before
+Slippi 3.8. Projectiles count neither as hits nor as punishes, and specials without hitbox data are missed.
+
+**Files:** everything is in `.bubble-theory` in your user folder. `ranges.json` and `players` hold the results.
+`analyzer\cache` holds what was read from each replay, and is safe to delete. `build_data.py` rebuilds `data.json`, the
+hitboxes and move names, from Bubble Theory and libmelee.
+
+</details>
+
+
+<details>
 <summary><b>Run from the source, and command-line options</b></summary>
 
 With Python 3.12 installed, run `run.bat`. The first run installs what it needs into `.bubble-theory` in your user folder.
@@ -218,10 +273,13 @@ With Python 3.12 installed, run `run.bat`. The first run installs what it needs 
 
 `--check-hitboxes` writes `hitbox-check.txt` and `checked-moves.json` in `.bubble-theory` in your user folder.
 
+Replays can be analyzed without the overlay too, with `python analyze.py`: `--code` or `--look` choose the player, `--since`
+and `--until` the dates, and a folder can be given first.
+
 `python live.py --replay game.slp` draws the heatmap in its own window instead. It uses approximate movement values and
 leaves out projectiles in flight and edge cancels.
 
-Tests: `pip install pytest`, then `pytest`. GitHub [builds the standalone programs](.github/workflows/standalone.yml)
+Tests: `pip install pytest`, then `pytest`. GitHub [builds the standalone program](.github/workflows/standalone.yml)
 from this repository.
 
 </details>
